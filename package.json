@@ -1,0 +1,30 @@
+{
+  "name": "ues-gestion-academica",
+  "version": "0.1.0",
+  "description": "Backend for managing courses, faculties, professors, students, ICCIS projects and evaluations at Universidad Élite Suramericana (UES)",
+  "private": true,
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "seed": "tsx src/seed.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "Fabián Jaimes",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
