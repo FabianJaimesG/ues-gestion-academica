@@ -7,9 +7,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts --seed",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc",
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "engines": {
