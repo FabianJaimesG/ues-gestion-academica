@@ -38,7 +38,7 @@ test('a closed project rejects new scores', () => {
 test('validates the score and the student', () => {
   const { project, ids } = projectWith(1);
   assert.throws(() => addEvaluation(project.id, ids[0]!, 101), /between 0 and 100/);
-  assert.throws(() => addEvaluation(project.id, 999, 80), /not part of project/);
+  assert.throws(() => addEvaluation(project.id, 999, 80), /not in project/);
   addEvaluation(project.id, ids[0]!, 80);
   assert.throws(() => addEvaluation(project.id, ids[0]!, 90), /already has a score/);
 });

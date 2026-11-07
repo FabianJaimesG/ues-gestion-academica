@@ -84,7 +84,7 @@ export function addEvaluation(projectId: number, studentId: number, score: numbe
   const project = db.findOrFail(db.projects, 'project', projectId);
   if (project.status === 'closed') throw new DomainError('project is closed', 409);
   if (!project.studentIds.includes(studentId)) {
-    throw new DomainError(`student ${studentId} is not part of project ${projectId}`);
+    throw new DomainError(`student ${studentId} is not in project ${projectId}`);
   }
   if (!Number.isFinite(score) || score < 0 || score > 100) {
     throw new DomainError('score must be a number between 0 and 100');
