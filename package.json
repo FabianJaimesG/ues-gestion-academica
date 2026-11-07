@@ -6,12 +6,11 @@
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch src/server.ts --seed",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts",
-    "seed": "tsx src/seed.ts"
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "engines": {
     "node": ">=20"
