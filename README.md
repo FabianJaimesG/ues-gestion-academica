@@ -32,6 +32,20 @@ Los datos viven en memoria: al reiniciar el servidor se pierden.
 | **Factory Method** | `src/members.ts` | `MemberCreator` valida los datos comunes (nombre, email, país) y cada subclase (`StudentCreator`, `ProfessorCreator`) decide qué miembro crear. `creatorFor(role)` elige la subclase. |
 | **Builder** | `src/project-builder.ts` | `ProjectBuilder` arma un proyecto del ICCIS paso a paso y valida las reglas en `build()`. |
 
+## Patrones estructurales (CP2)
+
+Los tres comparten la interfaz `ProjectService` (`src/project-service.ts`), así que las rutas no saben si hablan con el servicio real, con un decorador o con el proxy.
+
+| Patrón | Archivo | Para qué |
+|---|---|---|
+| **Adapter** | `src/iccis-adapter.ts` | `IccisCatalogAdapter` traduce los registros del catálogo del ICCIS (`codigo`, `nombre`, `fechaInicio` en `DD/MM/AAAA`…) al borrador de proyecto que espera la UES. Adapter de objeto: contiene el catálogo y le delega. |
+| **Decorator** | `src/project-decorators.ts` | `AuditedProjects` registra quién cambió qué proyecto y `RiskWarningProjects` avisa cuando un proyecto abierto llega al 30 % de notas menores de 70. Se apilan en cualquier orden. |
+| **Proxy** | `src/project-proxy.ts` | `ProjectAccessProxy` (proxy de protección) decide si la llamada llega al servicio: solo el profesor a cargo cambia el proyecto y un estudiante solo lee los proyectos en los que participa. |
+
+`src/projects.ts` los compone por petición: servicio real → aviso de riesgo → auditoría → proxy de acceso. El proxy va por fuera para que una llamada rechazada no recorra ninguna otra capa; la auditoría solo registra los cambios que tuvieron éxito.
+
+Las rutas de `/projects` identifican a quien llama con la cabecera `X-User-Id` (el id de un miembro registrado). Es identificación, no autenticación: sirve para mostrar el patrón, no para producción.
+
 ## Reglas del negocio
 
 - Cada miembro registra su **país de origen**.
@@ -53,17 +67,20 @@ Los datos viven en memoria: al reiniciar el servidor se pierden.
 | GET / POST | `/courses` | `{ name, facultyId, professorId }` |
 | POST | `/courses/:id/students` | `{ studentId }` |
 | GET / POST | `/projects` | `{ title, courseId, description?, studentIds?, startDate? }` |
+| POST | `/projects/import` | `{ code: "ICCIS-001", courseId, studentIds? }` trae el proyecto del catálogo del ICCIS |
+| GET | `/audit` | cambios hechos a los proyectos |
 | GET | `/projects/:id` | devuelve notas, promedio y estado |
 | POST | `/projects/:id/students` | `{ studentId }` |
 | POST | `/projects/:id/evaluations` | `{ studentId, score }` |
 
-Los errores responden `{ "error": "..." }` con 400 (datos inválidos), 404 (no existe) o 409 (regla de negocio).
+Las rutas de `/projects` exigen la cabecera `X-User-Id`. Los errores responden `{ "error": "..." }` con 400 (datos inválidos), 401 (sin identificar), 403 (sin permiso), 404 (no existe) o 409 (regla de negocio).
 
 Ejemplo con los datos de `npm run dev`:
 
 ```bash
 curl -X POST http://localhost:3000/projects/10/evaluations \
-  -H 'Content-Type: application/json' -d '{"studentId": 6, "score": 60}'
+  -H 'Content-Type: application/json' -H 'X-User-Id: 3' \
+  -d '{"studentId": 6, "score": 60}'
 ```
 
 ## Estructura
@@ -76,6 +93,11 @@ src/
   members.ts           Factory Method
   project-builder.ts   Builder
   academic-service.ts  cursos, inscripciones, proyectos y notas
+  project-service.ts   interfaz ProjectService y servicio real
+  project-decorators.ts  Decorator (auditoría y aviso de riesgo)
+  project-proxy.ts     Proxy de protección
+  iccis-adapter.ts     Adapter del catálogo del ICCIS
+  projects.ts          composición de decoradores y proxy
   app.ts               rutas de Express
   server.ts            arranque
   seed.ts              datos de ejemplo

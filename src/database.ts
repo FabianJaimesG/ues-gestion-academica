@@ -1,5 +1,5 @@
 import { notFound } from './errors.js';
-import type { Course, Evaluation, Faculty, Professor, Project, Student } from './types.js';
+import type { AuditEntry, Course, Evaluation, Faculty, Professor, Project, Student } from './types.js';
 
 // Singleton: the whole app shares one in-memory store.
 export class Database {
@@ -11,6 +11,7 @@ export class Database {
   readonly courses = new Map<number, Course>();
   readonly projects = new Map<number, Project>();
   readonly evaluations = new Map<number, Evaluation>();
+  readonly audit: AuditEntry[] = [];
   private lastId = 0;
 
   private constructor() {}
@@ -40,6 +41,7 @@ export class Database {
     this.courses.clear();
     this.projects.clear();
     this.evaluations.clear();
+    this.audit.length = 0;
     this.lastId = 0;
   }
 }

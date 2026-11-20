@@ -105,10 +105,15 @@ export interface ProjectSummary extends Project {
   evaluations: Evaluation[];
   average: number | null;
   failingRatio: number;
+  warning?: string;
 }
 
 export function getProject(projectId: number): ProjectSummary {
   return summarize(db.findOrFail(db.projects, 'project', projectId));
+}
+
+export function listProjects(): ProjectSummary[] {
+  return [...db.projects.values()].map(summarize);
 }
 
 export function listStudents(country?: string): Student[] {

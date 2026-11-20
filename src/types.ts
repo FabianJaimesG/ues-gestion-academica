@@ -45,6 +45,13 @@ export interface Project {
   status: ProjectStatus;
 }
 
+export interface AuditEntry {
+  at: string;
+  actorId: number;
+  action: 'createProject' | 'addStudent' | 'addEvaluation';
+  projectId: number;
+}
+
 export interface Evaluation {
   id: number;
   projectId: number;
