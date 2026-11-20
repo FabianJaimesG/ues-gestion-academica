@@ -6,10 +6,12 @@ import {
   listStudents,
   studentsWithoutProject,
 } from './academic-service.js';
+import { closingRule } from './closing-policies.js';
 import { Database } from './database.js';
 import { DomainError } from './errors.js';
 import { IccisCatalogAdapter, type ProjectCatalog } from './iccis-adapter.js';
 import { creatorFor } from './members.js';
+import { ProjectRoster, type RosterEntry } from './project-roster.js';
 import { projectsFor } from './projects.js';
 import type { Member } from './types.js';
 
@@ -65,6 +67,14 @@ export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
   app.get('/projects/:id', (req, res) => {
     res.json(projects(req).getProject(id(req)));
   });
+  // Goes through the proxy (getProject) and then walks the roster with its iterator.
+  app.get('/projects/:id/students', (req, res) => {
+    const roster = new ProjectRoster(projects(req).getProject(id(req)));
+    const iterator = req.query.pending === 'true' ? roster.pendingIterator() : roster.createIterator();
+    const entries: RosterEntry[] = [];
+    while (iterator.hasNext()) entries.push(iterator.next());
+    res.json(entries);
+  });
   app.post('/projects/:id/students', (req, res) => {
     res.json(projects(req).addStudent(id(req), body(req).studentId));
   });
@@ -75,6 +85,23 @@ export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
 
   app.get('/audit', (_req, res) => {
     res.json(db.audit);
+  });
+  app.get('/evaluation-log', (_req, res) => {
+    res.json(db.evaluationLog);
+  });
+  app.get('/alerts', (_req, res) => {
+    res.json(db.alerts);
+  });
+
+  app.get('/closing-policy', (_req, res) => {
+    res.json({ current: closingRule.current, available: closingRule.available() });
+  });
+  app.put('/closing-policy', (req, res) => {
+    if (currentUser(req).role !== 'professor') {
+      throw new DomainError('only professors can change the closing policy', 403);
+    }
+    closingRule.use(String(body(req).policy ?? ''));
+    res.json({ current: closingRule.current, available: closingRule.available() });
   });
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

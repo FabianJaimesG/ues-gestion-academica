@@ -46,6 +46,18 @@ Los tres comparten la interfaz `ProjectService` (`src/project-service.ts`), así
 
 Las rutas de `/projects` identifican a quien llama con la cabecera `X-User-Id` (el id de un miembro registrado). Es identificación, no autenticación: sirve para mostrar el patrón, no para producción.
 
+## Patrones de comportamiento (CP3)
+
+Se montan sobre lo anterior sin cambiar las reglas: el Observer entra como un decorador más en la cadena de CP2 y la Strategy encapsula la regla de cierre de CP1, que sigue siendo la política por defecto.
+
+| Patrón | Archivo | Para qué |
+|---|---|---|
+| **Observer** | `src/evaluation-events.ts` | `EvaluationSubject` avisa a sus observadores cada vez que se guarda una nota. `NotifyingProjects` (decorador junto al servicio real) publica solo las notas que se guardaron. `EvaluationLogObserver` lleva la bitácora de notas con el promedio y el estado del proyecto, y `ClosingAlertObserver` alerta al profesor y a los estudiantes cuando una nota cierra el proyecto. La alerta reacciona al estado que dejó la regla de cierre; no la vuelve a calcular. Si un observador falla, los demás reciben el evento igual. |
+| **Iterator** | `src/project-roster.ts` | `ProjectRoster` (agregado) guarda los estudiantes de un proyecto con su nota y solo deja recorrerlos con sus iteradores (`hasNext()` / `next()`): `createIterator()` los da todos en orden de llegada y `pendingIterator()` solo los que aún no tienen nota. Cada recorrido lleva su propia posición. |
+| **Strategy** | `src/closing-policies.ts` | `ClosingPolicy` es el criterio para cerrar un proyecto. `FailingRatioPolicy` es la regla de CP1 (50 % o más de notas menores de 70) y `LowAveragePolicy` cierra cuando el promedio baja de 70. `ClosingRule` (contexto) guarda la política activa; el servicio solo le pregunta `shouldClose()` y se puede cambiar en ejecución por nombre. |
+
+`src/projects.ts` ahora compone: servicio real → notificador → aviso de riesgo → auditoría → proxy de acceso, y suscribe los dos observadores al sujeto de la aplicación.
+
 ## Reglas del negocio
 
 - Cada miembro registra su **país de origen**.
@@ -54,6 +66,7 @@ Las rutas de `/projects` identifican a quien llama con la cabecera `X-User-Id` (
 - Cada proyecto pertenece a un curso y lo dirige el profesor del curso. **Un profesor solo puede tener un proyecto.**
 - Los estudiantes de un proyecto deben estar inscritos en el curso. `GET /students/without-project` lista a quienes aún no cumplen la regla de **al menos un proyecto**.
 - Cada estudiante tiene **una nota (0–100)** por proyecto. El proyecto **se cierra** cuando el **50 % o más** de sus notas son **menores de 70**, y ya no admite notas nuevas.
+- Un profesor puede cambiar el criterio de cierre a **promedio menor de 70** (`PUT /closing-policy`). El cambio vale para las notas que se registren después: un proyecto cerrado sigue cerrado.
 
 ## API
 
@@ -70,8 +83,13 @@ Las rutas de `/projects` identifican a quien llama con la cabecera `X-User-Id` (
 | POST | `/projects/import` | `{ code: "ICCIS-001", courseId, studentIds? }` trae el proyecto del catálogo del ICCIS |
 | GET | `/audit` | cambios hechos a los proyectos |
 | GET | `/projects/:id` | devuelve notas, promedio y estado |
+| GET | `/projects/:id/students?pending=true` | estudiantes del proyecto con su nota; `pending=true` deja solo los que no tienen nota |
 | POST | `/projects/:id/students` | `{ studentId }` |
 | POST | `/projects/:id/evaluations` | `{ studentId, score }` |
+| GET | `/evaluation-log` | bitácora de notas registradas (Observer) |
+| GET | `/alerts` | alertas de proyectos cerrados (Observer) |
+| GET | `/closing-policy` | política de cierre activa y las disponibles |
+| PUT | `/closing-policy` | `{ policy: "failing-ratio" \| "low-average" }`, solo profesores (`X-User-Id`) |
 
 Las rutas de `/projects` exigen la cabecera `X-User-Id`. Los errores responden `{ "error": "..." }` con 400 (datos inválidos), 401 (sin identificar), 403 (sin permiso), 404 (no existe) o 409 (regla de negocio).
 
@@ -97,7 +115,10 @@ src/
   project-decorators.ts  Decorator (auditoría y aviso de riesgo)
   project-proxy.ts     Proxy de protección
   iccis-adapter.ts     Adapter del catálogo del ICCIS
-  projects.ts          composición de decoradores y proxy
+  evaluation-events.ts Observer (bitácora de notas y alerta de cierre)
+  project-roster.ts    Iterator sobre los estudiantes de un proyecto
+  closing-policies.ts  Strategy de la regla de cierre
+  projects.ts          composición de decoradores, notificador y proxy
   app.ts               rutas de Express
   server.ts            arranque
   seed.ts              datos de ejemplo

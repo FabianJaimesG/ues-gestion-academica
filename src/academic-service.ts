@@ -1,10 +1,8 @@
+import { closingRule, PASSING_SCORE } from './closing-policies.js';
 import { Database } from './database.js';
 import { DomainError } from './errors.js';
 import { ProjectBuilder } from './project-builder.js';
 import type { Course, Evaluation, Faculty, Project, Student } from './types.js';
-
-const PASSING_SCORE = 70;
-const MAX_FAILING_RATIO = 0.5;
 
 const db = Database.getInstance();
 
@@ -97,7 +95,8 @@ export function addEvaluation(projectId: number, studentId: number, score: numbe
   db.evaluations.set(evaluation.id, evaluation);
 
   const summary = summarize(project);
-  if (summary.failingRatio >= MAX_FAILING_RATIO) project.status = 'closed';
+  // The active closing policy (Strategy) decides; by default, the CP1 rule.
+  if (closingRule.shouldClose(summary.evaluations.map((e) => e.score))) project.status = 'closed';
   return { ...summary, status: project.status };
 }
 

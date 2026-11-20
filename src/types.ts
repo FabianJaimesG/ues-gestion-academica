@@ -58,3 +58,22 @@ export interface Evaluation {
   studentId: number;
   score: number;
 }
+
+export interface EvaluationLogEntry {
+  at: string;
+  actorId: number;
+  projectId: number;
+  studentId: number;
+  score: number;
+  average: number | null;
+  status: ProjectStatus;
+}
+
+export interface ClosingAlert {
+  at: string;
+  projectId: number;
+  professorId: number;
+  studentIds: number[];
+  policy: string;
+  message: string;
+}
