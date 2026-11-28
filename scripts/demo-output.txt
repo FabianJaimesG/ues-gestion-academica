@@ -1,0 +1,899 @@
+Levantando la API en http://localhost:3099 con datos de ejemplo (node --import tsx src/server.ts --seed)...
+Servidor listo: UES API listening on http://localhost:3099
+Formateador de JSON: python3 -m json.tool --no-ensure-ascii
+
+==================================================================
+=== Patrón: Singleton (creacional) - src/database.ts, Database.getInstance() ===
+==================================================================
+# Todos los módulos (seed, servicios, creadores, observadores) escriben en el MISMO
+# almacén en memoria. Lo que creó el seed al arrancar es lo que leen las rutas, y
+# hay un único contador de ids para todas las entidades.
+
+--- Las facultades y cursos que creó src/seed.ts están en el almacén que leen las rutas
+$ curl -X GET http://localhost:3099/faculties
+HTTP 200 (esperado 200) OK
+[
+    {
+        "id": 1,
+        "name": "Ciencias de la Salud"
+    },
+    {
+        "id": 2,
+        "name": "Ingeniería"
+    }
+]
+$ curl -X GET http://localhost:3099/courses
+HTTP 200 (esperado 200) OK
+[
+    {
+        "id": 8,
+        "name": "Botánica amazónica",
+        "facultyId": 1,
+        "professorId": 3,
+        "studentIds": [
+            5,
+            6,
+            7
+        ]
+    },
+    {
+        "id": 9,
+        "name": "Ciencia de datos",
+        "facultyId": 2,
+        "professorId": 4,
+        "studentIds": [
+            6
+        ]
+    }
+]
+
+--- Una facultad nueva toma el siguiente id del contador compartido (el seed llegó al 10)
+$ curl -X POST http://localhost:3099/faculties -H 'Content-Type: application/json' -d '{"name": "Ciencias Sociales"}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 11,
+    "name": "Ciencias Sociales"
+}
+# -> id 11: el contador es uno solo para facultades, miembros, cursos y proyectos.
+
+==================================================================
+=== Patrón: Factory Method (creacional) - src/members.ts, MemberCreator / creatorFor(role) ===
+==================================================================
+# POST /members recibe un rol y creatorFor() elige el creador concreto.
+# MemberCreator.register() valida lo común (nombre, email, país); cada subclase
+# decide qué miembro construir y en qué tabla guardarlo.
+
+--- Profesora: ProfessorCreator exige especialidad y guarda en la tabla de profesores
+$ curl -X POST http://localhost:3099/members -H 'Content-Type: application/json' -d '{"role": "professor", "name": "Carla Méndez", "email": "Carla.Mendez@UES.edu", "country": "Ecuador", "specialty": "Salud pública"}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 12,
+    "role": "professor",
+    "name": "Carla Méndez",
+    "email": "carla.mendez@ues.edu",
+    "country": "Ecuador",
+    "specialty": "Salud pública"
+}
+# -> el email queda en minúsculas (paso común de la clase base).
+
+--- Estudiantes: StudentCreator crea el miembro con cursos y proyectos vacíos
+$ curl -X POST http://localhost:3099/members -H 'Content-Type: application/json' -d '{"role": "student", "name": "Camila Torres", "email": "camila@ues.edu", "country": "Colombia"}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 13,
+    "role": "student",
+    "name": "Camila Torres",
+    "email": "camila@ues.edu",
+    "country": "Colombia",
+    "courseIds": [],
+    "projectIds": []
+}
+$ curl -X POST http://localhost:3099/members -H 'Content-Type: application/json' -d '{"role": "student", "name": "Diego Arce", "email": "diego@ues.edu", "country": "Brasil"}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 14,
+    "role": "student",
+    "name": "Diego Arce",
+    "email": "diego@ues.edu",
+    "country": "Brasil",
+    "courseIds": [],
+    "projectIds": []
+}
+
+--- Cada creador aplica su propia regla: un profesor sin especialidad se rechaza
+$ curl -X POST http://localhost:3099/members -H 'Content-Type: application/json' -d '{"role": "professor", "name": "Sin Especialidad", "email": "x@ues.edu", "country": "Perú"}'
+HTTP 400 (esperado 400) OK
+{
+    "error": "specialty is required"
+}
+
+--- Un rol que no tiene creador se rechaza sin tocar ninguna clase concreta
+$ curl -X POST http://localhost:3099/members -H 'Content-Type: application/json' -d '{"role": "admin", "name": "Root", "email": "root@ues.edu", "country": "Perú"}'
+HTTP 400 (esperado 400) OK
+{
+    "error": "role must be one of: student, professor"
+}
+
+--- Los miembros quedaron en tablas distintas: filtro de estudiantes por país
+$ curl -X GET http://localhost:3099/students?country=Brasil
+HTTP 200 (esperado 200) OK
+[
+    {
+        "id": 5,
+        "role": "student",
+        "name": "Sofía Lima",
+        "email": "sofia@ues.edu",
+        "country": "Brasil",
+        "courseIds": [
+            8
+        ],
+        "projectIds": [
+            10
+        ]
+    },
+    {
+        "id": 14,
+        "role": "student",
+        "name": "Diego Arce",
+        "email": "diego@ues.edu",
+        "country": "Brasil",
+        "courseIds": [],
+        "projectIds": []
+    }
+]
+
+==================================================================
+=== Patrón: Builder (creacional) - src/project-builder.ts, ProjectBuilder ===
+==================================================================
+# createProject() arma el proyecto paso a paso (titled, forCourse, withStudents,
+# startingOn) y build() valida todas las reglas del ICCIS de una vez: profesor del
+# curso como director, un proyecto por profesor y estudiantes inscritos en el curso.
+
+--- Regla del ICCIS: los estudiantes deben estar inscritos en el curso (Sofía no está en el 9)
+$ curl -X POST http://localhost:3099/projects -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"title": "Modelos de predicción de crecidas del río", "courseId": 9, "studentIds": [5]}'
+HTTP 400 (esperado 400) OK
+{
+    "error": "student 5 is not enrolled in course 9"
+}
+
+--- Luis (4) crea el proyecto de su curso 9 con Mateo (6); el director sale del curso
+$ curl -X POST http://localhost:3099/projects -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"title": "Modelos de predicción de crecidas del río", "courseId": 9, "studentIds": [6, 6], "startDate": "2026-11-20"}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 16,
+    "title": "Modelos de predicción de crecidas del río",
+    "description": "",
+    "courseId": 9,
+    "professorId": 4,
+    "studentIds": [
+        6
+    ],
+    "startDate": "2026-11-20",
+    "status": "open"
+}
+# -> professorId 4 lo puso build(); studentIds sin duplicados lo hizo withStudents().
+
+--- build() exige título
+$ curl -X POST http://localhost:3099/projects -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"courseId": 9}'
+HTTP 400 (esperado 400) OK
+{
+    "error": "title is required"
+}
+
+--- Regla del ICCIS: un profesor solo dirige un proyecto (Ana ya dirige el 10)
+$ curl -X POST http://localhost:3099/projects -H 'X-User-Id: 3' -H 'Content-Type: application/json' -d '{"title": "Segundo proyecto de Ana", "courseId": 8}'
+HTTP 409 (esperado 409) OK
+{
+    "error": "professor 3 already has a project"
+}
+
+==================================================================
+=== Patrón: Adapter (estructural) - src/iccis-adapter.ts, IccisCatalogAdapter ===
+==================================================================
+# El catálogo del ICCIS habla otro idioma (codigo, nombre, resumen,
+# lineaInvestigacion, fechaInicio DD/MM/AAAA). El adaptador lo traduce al borrador
+# que espera la UES y POST /projects/import lo pasa por el mismo Builder y Proxy.
+
+--- Carla (nueva profesora) abre un curso e inscribe a Camila y Diego
+$ curl -X POST http://localhost:3099/courses -H 'Content-Type: application/json' -d '{"name": "Salud comunitaria amazónica", "facultyId": 11, "professorId": 12}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 17,
+    "name": "Salud comunitaria amazónica",
+    "facultyId": 11,
+    "professorId": 12,
+    "studentIds": []
+}
+$ curl -X POST http://localhost:3099/courses/17/students -H 'Content-Type: application/json' -d '{"studentId": 13}'
+HTTP 200 (esperado 200) OK
+{
+    "id": 17,
+    "name": "Salud comunitaria amazónica",
+    "facultyId": 11,
+    "professorId": 12,
+    "studentIds": [
+        13
+    ]
+}
+$ curl -X POST http://localhost:3099/courses/17/students -H 'Content-Type: application/json' -d '{"studentId": 14}'
+HTTP 200 (esperado 200) OK
+{
+    "id": 17,
+    "name": "Salud comunitaria amazónica",
+    "facultyId": 11,
+    "professorId": 12,
+    "studentIds": [
+        13,
+        14
+    ]
+}
+
+--- Importa ICCIS-002 (en minúsculas y con espacios: el adaptador normaliza el código)
+$ curl -X POST http://localhost:3099/projects/import -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"code": " iccis-002 ", "courseId": 17, "studentIds": [13, 14]}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 18,
+    "title": "Calidad del agua en comunidades ribereñas",
+    "description": "Muestreo y análisis del agua de consumo en el río Amazonas (Salud pública)",
+    "courseId": 17,
+    "professorId": 12,
+    "studentIds": [
+        13,
+        14
+    ],
+    "startDate": "2026-11-16",
+    "status": "open"
+}
+# -> nombre -> title, resumen + línea -> description, 16/11/2026 -> 2026-11-16.
+
+--- Un código que no existe en el ICCIS responde 404
+$ curl -X POST http://localhost:3099/projects/import -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"code": "ICCIS-999", "courseId": 17}'
+HTTP 404 (esperado 404) OK
+{
+    "error": "ICCIS project ICCIS-999 not found"
+}
+
+==================================================================
+=== Patrón: Decorator (estructural) - src/project-decorators.ts, AuditedProjects / RiskWarningProjects ===
+==================================================================
+# Se envuelve el servicio real sin cambiarlo: AuditedProjects deja constancia de
+# quién cambió qué proyecto y RiskWarningProjects añade 'warning' cuando un proyecto
+# abierto llega al 30 % de notas menores de 70.
+
+--- Ana (3) califica a Sofía (5) y Mateo (6): 0 % de notas bajas, sin aviso
+$ curl -X POST http://localhost:3099/projects/10/evaluations -H 'X-User-Id: 3' -H 'Content-Type: application/json' -d '{"studentId": 5, "score": 85}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 10,
+    "title": "Plantas medicinales de la triple frontera",
+    "description": "Inventario de especies con uso medicinal en Leticia, Tabatinga y Santa Rosa",
+    "courseId": 8,
+    "professorId": 3,
+    "studentIds": [
+        5,
+        6,
+        7
+    ],
+    "startDate": "2026-11-02",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 19,
+            "projectId": 10,
+            "studentId": 5,
+            "score": 85
+        }
+    ],
+    "average": 85,
+    "failingRatio": 0
+}
+$ curl -X POST http://localhost:3099/projects/10/evaluations -H 'X-User-Id: 3' -H 'Content-Type: application/json' -d '{"studentId": 6, "score": 90}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 10,
+    "title": "Plantas medicinales de la triple frontera",
+    "description": "Inventario de especies con uso medicinal en Leticia, Tabatinga y Santa Rosa",
+    "courseId": 8,
+    "professorId": 3,
+    "studentIds": [
+        5,
+        6,
+        7
+    ],
+    "startDate": "2026-11-02",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 19,
+            "projectId": 10,
+            "studentId": 5,
+            "score": 85
+        },
+        {
+            "id": 20,
+            "projectId": 10,
+            "studentId": 6,
+            "score": 90
+        }
+    ],
+    "average": 87.5,
+    "failingRatio": 0
+}
+
+--- Valentina (7) saca 60: 1 de 3 notas bajas (33 %), sigue abierto pero llega el aviso
+$ curl -X POST http://localhost:3099/projects/10/evaluations -H 'X-User-Id: 3' -H 'Content-Type: application/json' -d '{"studentId": 7, "score": 60}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 10,
+    "title": "Plantas medicinales de la triple frontera",
+    "description": "Inventario de especies con uso medicinal en Leticia, Tabatinga y Santa Rosa",
+    "courseId": 8,
+    "professorId": 3,
+    "studentIds": [
+        5,
+        6,
+        7
+    ],
+    "startDate": "2026-11-02",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 19,
+            "projectId": 10,
+            "studentId": 5,
+            "score": 85
+        },
+        {
+            "id": 20,
+            "projectId": 10,
+            "studentId": 6,
+            "score": 90
+        },
+        {
+            "id": 21,
+            "projectId": 10,
+            "studentId": 7,
+            "score": 60
+        }
+    ],
+    "average": 78.3,
+    "failingRatio": 0.3333333333333333,
+    "warning": "at risk: 33 % of the scores are below 70"
+}
+
+--- El aviso también decora las lecturas
+$ curl -X GET http://localhost:3099/projects/10 -H 'X-User-Id: 3'
+HTTP 200 (esperado 200) OK
+{
+    "id": 10,
+    "title": "Plantas medicinales de la triple frontera",
+    "description": "Inventario de especies con uso medicinal en Leticia, Tabatinga y Santa Rosa",
+    "courseId": 8,
+    "professorId": 3,
+    "studentIds": [
+        5,
+        6,
+        7
+    ],
+    "startDate": "2026-11-02",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 19,
+            "projectId": 10,
+            "studentId": 5,
+            "score": 85
+        },
+        {
+            "id": 20,
+            "projectId": 10,
+            "studentId": 6,
+            "score": 90
+        },
+        {
+            "id": 21,
+            "projectId": 10,
+            "studentId": 7,
+            "score": 60
+        }
+    ],
+    "average": 78.3,
+    "failingRatio": 0.3333333333333333,
+    "warning": "at risk: 33 % of the scores are below 70"
+}
+
+--- La auditoría registró cada cambio con su autor
+$ curl -X GET http://localhost:3099/audit
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:29.965Z",
+        "actorId": 4,
+        "action": "createProject",
+        "projectId": 16
+    },
+    {
+        "at": "2026-11-28T22:07:30.216Z",
+        "actorId": 12,
+        "action": "createProject",
+        "projectId": 18
+    },
+    {
+        "at": "2026-11-28T22:07:30.309Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    },
+    {
+        "at": "2026-11-28T22:07:30.343Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    },
+    {
+        "at": "2026-11-28T22:07:30.377Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    }
+]
+
+==================================================================
+=== Patrón: Proxy (estructural) - src/project-proxy.ts, ProjectAccessProxy ===
+==================================================================
+# Proxy de protección con la misma interfaz que el servicio: solo el profesor a
+# cargo cambia un proyecto y un estudiante solo ve los proyectos en los que está.
+# Es la capa más externa, así que una llamada negada no llega a ninguna otra.
+
+--- Sin X-User-Id no hay identidad
+$ curl -X GET http://localhost:3099/projects
+HTTP 401 (esperado 401) OK
+{
+    "error": "X-User-Id must be a registered member"
+}
+
+--- Sofía (estudiante 5) lista proyectos: solo ve el 10, donde participa
+$ curl -X GET http://localhost:3099/projects -H 'X-User-Id: 5'
+HTTP 200 (esperado 200) OK
+[
+    {
+        "id": 10,
+        "title": "Plantas medicinales de la triple frontera",
+        "description": "Inventario de especies con uso medicinal en Leticia, Tabatinga y Santa Rosa",
+        "courseId": 8,
+        "professorId": 3,
+        "studentIds": [
+            5,
+            6,
+            7
+        ],
+        "startDate": "2026-11-02",
+        "status": "open",
+        "evaluations": [
+            {
+                "id": 19,
+                "projectId": 10,
+                "studentId": 5,
+                "score": 85
+            },
+            {
+                "id": 20,
+                "projectId": 10,
+                "studentId": 6,
+                "score": 90
+            },
+            {
+                "id": 21,
+                "projectId": 10,
+                "studentId": 7,
+                "score": 60
+            }
+        ],
+        "average": 78.3,
+        "failingRatio": 0.3333333333333333
+    }
+]
+
+--- Sofía no puede leer el proyecto de Luis, donde no participa
+$ curl -X GET http://localhost:3099/projects/16 -H 'X-User-Id: 5'
+HTTP 403 (esperado 403) OK
+{
+    "error": "you do not have access to this project"
+}
+
+--- Sofía no puede ponerse nota
+$ curl -X POST http://localhost:3099/projects/10/evaluations -H 'X-User-Id: 5' -H 'Content-Type: application/json' -d '{"studentId": 5, "score": 100}'
+HTTP 403 (esperado 403) OK
+{
+    "error": "you do not have access to this project"
+}
+
+--- Luis (4) es profesor, pero no el de este proyecto
+$ curl -X POST http://localhost:3099/projects/10/students -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"studentId": 6}'
+HTTP 403 (esperado 403) OK
+{
+    "error": "you do not have access to this project"
+}
+
+--- Las llamadas negadas no llegaron a la auditoría (la cuenta no cambió)
+$ curl -X GET http://localhost:3099/audit
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:29.965Z",
+        "actorId": 4,
+        "action": "createProject",
+        "projectId": 16
+    },
+    {
+        "at": "2026-11-28T22:07:30.216Z",
+        "actorId": 12,
+        "action": "createProject",
+        "projectId": 18
+    },
+    {
+        "at": "2026-11-28T22:07:30.309Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    },
+    {
+        "at": "2026-11-28T22:07:30.343Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    },
+    {
+        "at": "2026-11-28T22:07:30.377Z",
+        "actorId": 3,
+        "action": "addEvaluation",
+        "projectId": 10
+    }
+]
+# -> entradas de auditoría antes: 5, después: 5
+
+==================================================================
+=== Patrón: Observer (comportamiento) - src/evaluation-events.ts, EvaluationSubject ===
+==================================================================
+# NotifyingProjects publica cada nota guardada y el sujeto avisa a sus
+# observadores sin saber qué hacen: EvaluationLogObserver lleva la bitácora y
+# ClosingAlertObserver alerta cuando una nota cierra el proyecto.
+
+--- La bitácora ya tiene las 3 notas del proyecto 10, con promedio y estado de cada momento
+$ curl -X GET http://localhost:3099/evaluation-log
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:30.308Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 5,
+        "score": 85,
+        "average": 85,
+        "status": "open"
+    },
+    {
+        "at": "2026-11-28T22:07:30.343Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 6,
+        "score": 90,
+        "average": 87.5,
+        "status": "open"
+    },
+    {
+        "at": "2026-11-28T22:07:30.377Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 7,
+        "score": 60,
+        "average": 78.3,
+        "status": "open"
+    }
+]
+
+--- Todavía no hay alertas: ningún proyecto se ha cerrado
+$ curl -X GET http://localhost:3099/alerts
+HTTP 200 (esperado 200) OK
+[]
+
+--- Luis califica a Mateo con 50 en su proyecto: 100 % de notas bajas, se cierra
+$ curl -X POST http://localhost:3099/projects/16/evaluations -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"studentId": 6, "score": 50}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 16,
+    "title": "Modelos de predicción de crecidas del río",
+    "description": "",
+    "courseId": 9,
+    "professorId": 4,
+    "studentIds": [
+        6
+    ],
+    "startDate": "2026-11-20",
+    "status": "closed",
+    "evaluations": [
+        {
+            "id": 22,
+            "projectId": 16,
+            "studentId": 6,
+            "score": 50
+        }
+    ],
+    "average": 50,
+    "failingRatio": 1
+}
+
+--- ClosingAlertObserver reaccionó al cierre: alerta para el profesor y los estudiantes
+$ curl -X GET http://localhost:3099/alerts
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:30.801Z",
+        "projectId": 16,
+        "professorId": 4,
+        "studentIds": [
+            6
+        ],
+        "policy": "failing-ratio",
+        "message": "project \"Modelos de predicción de crecidas del río\" was closed (closes when 50 % or more of the scores are below 70): average 50, 100 % of the scores below 70"
+    }
+]
+
+--- Un proyecto cerrado ya no admite notas (409); no se publica nada nuevo
+$ curl -X POST http://localhost:3099/projects/16/evaluations -H 'X-User-Id: 4' -H 'Content-Type: application/json' -d '{"studentId": 6, "score": 95}'
+HTTP 409 (esperado 409) OK
+{
+    "error": "project is closed"
+}
+$ curl -X GET http://localhost:3099/evaluation-log
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:30.308Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 5,
+        "score": 85,
+        "average": 85,
+        "status": "open"
+    },
+    {
+        "at": "2026-11-28T22:07:30.343Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 6,
+        "score": 90,
+        "average": 87.5,
+        "status": "open"
+    },
+    {
+        "at": "2026-11-28T22:07:30.377Z",
+        "actorId": 3,
+        "projectId": 10,
+        "studentId": 7,
+        "score": 60,
+        "average": 78.3,
+        "status": "open"
+    },
+    {
+        "at": "2026-11-28T22:07:30.801Z",
+        "actorId": 4,
+        "projectId": 16,
+        "studentId": 6,
+        "score": 50,
+        "average": 50,
+        "status": "closed"
+    }
+]
+# -> entradas en la bitácora: 4 (3 del proyecto 10 + 1 del proyecto 16)
+
+==================================================================
+=== Patrón: Iterator (comportamiento) - src/project-roster.ts, ProjectRoster / RosterIterator ===
+==================================================================
+# ProjectRoster guarda los estudiantes de un proyecto con su nota y solo deja
+# recorrerlos con hasNext()/next(). createIterator() da todos en orden de llegada;
+# pendingIterator() solo los que aún no tienen nota.
+
+--- Carla califica a Camila con 75 en el proyecto importado del ICCIS
+$ curl -X POST http://localhost:3099/projects/18/evaluations -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"studentId": 13, "score": 75}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 18,
+    "title": "Calidad del agua en comunidades ribereñas",
+    "description": "Muestreo y análisis del agua de consumo en el río Amazonas (Salud pública)",
+    "courseId": 17,
+    "professorId": 12,
+    "studentIds": [
+        13,
+        14
+    ],
+    "startDate": "2026-11-16",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 23,
+            "projectId": 18,
+            "studentId": 13,
+            "score": 75
+        }
+    ],
+    "average": 75,
+    "failingRatio": 0
+}
+
+--- Recorrido completo: Camila con su nota, Diego con null
+$ curl -X GET http://localhost:3099/projects/18/students -H 'X-User-Id: 12'
+HTTP 200 (esperado 200) OK
+[
+    {
+        "studentId": 13,
+        "name": "Camila Torres",
+        "email": "camila@ues.edu",
+        "country": "Colombia",
+        "score": 75
+    },
+    {
+        "studentId": 14,
+        "name": "Diego Arce",
+        "email": "diego@ues.edu",
+        "country": "Brasil",
+        "score": null
+    }
+]
+
+--- Recorrido de pendientes: solo Diego
+$ curl -X GET http://localhost:3099/projects/18/students?pending=true -H 'X-User-Id: 12'
+HTTP 200 (esperado 200) OK
+[
+    {
+        "studentId": 14,
+        "name": "Diego Arce",
+        "email": "diego@ues.edu",
+        "country": "Brasil",
+        "score": null
+    }
+]
+
+--- La ruta pasa primero por el Proxy: un estudiante ajeno no puede recorrer la lista
+$ curl -X GET http://localhost:3099/projects/18/students -H 'X-User-Id: 5'
+HTTP 403 (esperado 403) OK
+{
+    "error": "you do not have access to this project"
+}
+
+==================================================================
+=== Patrón: Strategy (comportamiento) - src/closing-policies.ts, ClosingRule / ClosingPolicy ===
+==================================================================
+# La regla de cierre es intercambiable en ejecución. failing-ratio (regla de CP1,
+# por defecto) cierra con 50 % o más de notas menores de 70; low-average cierra
+# cuando el promedio baja de 70. El servicio solo pregunta shouldClose().
+
+--- Política activa y disponibles
+$ curl -X GET http://localhost:3099/closing-policy
+HTTP 200 (esperado 200) OK
+{
+    "current": {
+        "name": "failing-ratio",
+        "description": "closes when 50 % or more of the scores are below 70"
+    },
+    "available": [
+        {
+            "name": "failing-ratio",
+            "description": "closes when 50 % or more of the scores are below 70"
+        },
+        {
+            "name": "low-average",
+            "description": "closes when the average score is below 70"
+        }
+    ]
+}
+
+--- Solo un profesor puede cambiarla
+$ curl -X PUT http://localhost:3099/closing-policy -H 'X-User-Id: 5' -H 'Content-Type: application/json' -d '{"policy": "low-average"}'
+HTTP 403 (esperado 403) OK
+{
+    "error": "only professors can change the closing policy"
+}
+$ curl -X PUT http://localhost:3099/closing-policy -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"policy": "no-existe"}'
+HTTP 400 (esperado 400) OK
+{
+    "error": "policy must be one of: failing-ratio, low-average"
+}
+
+--- Carla cambia a low-average
+$ curl -X PUT http://localhost:3099/closing-policy -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"policy": "low-average"}'
+HTTP 200 (esperado 200) OK
+{
+    "current": {
+        "name": "low-average",
+        "description": "closes when the average score is below 70"
+    },
+    "available": [
+        {
+            "name": "failing-ratio",
+            "description": "closes when 50 % or more of the scores are below 70"
+        },
+        {
+            "name": "low-average",
+            "description": "closes when the average score is below 70"
+        }
+    ]
+}
+
+--- Diego saca 66: 1 de 2 notas bajas (50 %). Con failing-ratio el proyecto se cerraría
+# (como le pasó al de Luis), pero el promedio es (75 + 66) / 2 = 70.5 y con
+# low-average sigue ABIERTO. RiskWarningProjects sigue avisando del 50 %.
+$ curl -X POST http://localhost:3099/projects/18/evaluations -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"studentId": 14, "score": 66}'
+HTTP 201 (esperado 201) OK
+{
+    "id": 18,
+    "title": "Calidad del agua en comunidades ribereñas",
+    "description": "Muestreo y análisis del agua de consumo en el río Amazonas (Salud pública)",
+    "courseId": 17,
+    "professorId": 12,
+    "studentIds": [
+        13,
+        14
+    ],
+    "startDate": "2026-11-16",
+    "status": "open",
+    "evaluations": [
+        {
+            "id": 23,
+            "projectId": 18,
+            "studentId": 13,
+            "score": 75
+        },
+        {
+            "id": 24,
+            "projectId": 18,
+            "studentId": 14,
+            "score": 66
+        }
+    ],
+    "average": 70.5,
+    "failingRatio": 0.5,
+    "warning": "at risk: 50 % of the scores are below 70"
+}
+
+--- Sin alerta nueva: el observador reacciona al estado que dejó la política activa
+$ curl -X GET http://localhost:3099/alerts
+HTTP 200 (esperado 200) OK
+[
+    {
+        "at": "2026-11-28T22:07:30.801Z",
+        "projectId": 16,
+        "professorId": 4,
+        "studentIds": [
+            6
+        ],
+        "policy": "failing-ratio",
+        "message": "project \"Modelos de predicción de crecidas del río\" was closed (closes when 50 % or more of the scores are below 70): average 50, 100 % of the scores below 70"
+    }
+]
+# -> alertas: 1
+
+--- Se restaura la política por defecto
+$ curl -X PUT http://localhost:3099/closing-policy -H 'X-User-Id: 12' -H 'Content-Type: application/json' -d '{"policy": "failing-ratio"}'
+HTTP 200 (esperado 200) OK
+{
+    "current": {
+        "name": "failing-ratio",
+        "description": "closes when 50 % or more of the scores are below 70"
+    },
+    "available": [
+        {
+            "name": "failing-ratio",
+            "description": "closes when 50 % or more of the scores are below 70"
+        },
+        {
+            "name": "low-average",
+            "description": "closes when the average score is below 70"
+        }
+    ]
+}
+
+==================================================================
+Comprobaciones: 46 de 46 con el código HTTP esperado.
+Bajando el servidor (pid 12046).
+Resultado: OK
