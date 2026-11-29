@@ -111,7 +111,7 @@ field() {
     let s = "";
     process.stdin.on("data", (d) => (s += d)).on("end", () => {
       const v = JSON.parse(s)[process.argv[1]];
-      console.log(typeof v === "object" ? JSON.stringify(v) : v);
+      console.log(typeof v === "object" ? JSON.stringify(v) : String(v));
     });' "$1"
 }
 
