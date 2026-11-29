@@ -16,6 +16,7 @@
       <p class="lead">Pruebe la API real desde el navegador: elija quién actúa, registre notas, cambie la regla de cierre y vea qué patrón responde en cada caso.</p>
     </div>
     <div class="top-actions">
+      <button id="tour-start" class="btn primary">▶ Tutorial paso a paso</button>
       <button id="reset" class="btn ghost" title="Vuelve a los datos de ejemplo">↺ Reiniciar datos</button>
       <a class="btn ghost" href="https://github.com/FabianJaimesG/ues-gestion-academica" target="_blank" rel="noopener">Código</a>
     </div>
@@ -50,6 +51,7 @@
 
       <article class="card" id="score-card">
         <h2>3 · Registrar una nota</h2>
+        <p class="perm" id="perm"></p>
         <div class="form">
           <label>Estudiante
             <select id="student"></select>
@@ -66,6 +68,7 @@
         <article class="card" id="policy-card">
           <h2>4 · Regla de cierre <small>Strategy</small></h2>
           <p class="hint">Se cambia en caliente, sin redesplegar. Solo un profesor puede cambiarla.</p>
+          <p class="perm small" id="perm-policy"></p>
           <div class="policies" id="policies"></div>
           <div class="result" id="policy-result" hidden></div>
         </article>
@@ -80,15 +83,33 @@
           <div class="result" id="import-result" hidden></div>
         </article>
       </div>
+
+      <article class="card" id="member-card">
+        <h2>6 · Registrar una persona <small>Factory Method</small></h2>
+        <p class="hint">Se envía solo el rol y la fábrica decide qué crear: un estudiante va a su tabla; un profesor, además, exige una especialidad.</p>
+        <div class="form member">
+          <label>Rol
+            <select id="m-role"><option value="student">Estudiante</option><option value="professor">Profesor</option></select>
+          </label>
+          <label>Nombre
+            <input id="m-name" value="Camila Torres">
+          </label>
+          <label id="m-spec-wrap" hidden>Especialidad
+            <input id="m-spec" value="Hidrología">
+          </label>
+          <button id="m-send" class="btn">Registrar</button>
+        </div>
+        <div class="result" id="member-result" hidden></div>
+      </article>
     </section>
 
     <section class="col">
       <article class="card guided" id="guided-card">
         <div class="card-head">
-          <h2>Pruebas guiadas</h2>
+          <h2>Verificación automática</h2>
           <span class="score" id="guided-score">0 / 0</span>
         </div>
-        <p class="hint">Un recorrido por los patrones con comprobación automática: cada paso hace una petición real y verifica la respuesta.</p>
+        <p class="hint">Las mismas acciones del tutorial, ejecutadas solas: cada paso hace una petición real y comprueba la respuesta. ¿Primera vez? Mejor empiece por el <b>▶ Tutorial paso a paso</b>.</p>
         <div class="guided-actions">
           <button id="step" class="btn primary">Siguiente paso ▸</button>
           <button id="run-all" class="btn">Ejecutar todo</button>
@@ -112,6 +133,11 @@
     Cada navegador trabaja con su propia copia de los datos de ejemplo (se guarda en esta pestaña). Use <b>Reiniciar datos</b> para volver al inicio.
     · API: <a href="/">JSON de la portada</a>
   </footer>
+
+  <div id="tour" hidden>
+    <div class="tour-spot" id="tour-spot"></div>
+    <div class="tour-bubble" id="tour-bubble" role="dialog" aria-live="polite" aria-label="Tutorial"></div>
+  </div>
 
   <script type="module" src="/app/app.js"></script>
 </body>

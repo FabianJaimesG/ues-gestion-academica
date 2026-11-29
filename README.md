@@ -63,14 +63,20 @@ Los datos viven en memoria: se reinician cada vez que arranca el servidor. La sa
 
 **https://ues-gestion-academica.vercel.app/app** (en local: http://localhost:3000/app con `npm run dev`).
 
-Una página sin frameworks (`public/app/`) para probar la API desde el navegador, sin `curl`:
+Una página sin frameworks (`public/app/`) para probar la API desde el navegador, sin `curl`. **Al abrirla arranca un
+tutorial paso a paso** (también con el botón «▶ Tutorial paso a paso»): oscurece la pantalla, ilumina la parte que se
+usa y explica qué se hace, cómo y qué pasó, con acciones reales sobre la API. Por ejemplo: Sofía (estudiante) y Luis
+(profesor de otro curso) intentan calificar y el Proxy los rechaza; solo Ana, que está a cargo del proyecto, puede.
 
-- **Actuar como** profesora, profesor o estudiante (envía la cabecera `X-User-Id`) y ver qué deja hacer el Proxy.
+
+- **Actuar como** profesora, profesor o estudiante (envía la cabecera `X-User-Id`). Antes de enviar, el panel avisa si esa
+  persona puede calificar o cambiar la regla, y por qué.
 - **Proyecto del ICCIS** con estado, promedio, % de notas bajo 70, aviso de riesgo (Decorator) e integrantes (Iterator).
-- **Registrar notas**, **cambiar la regla de cierre** en caliente (Strategy) e **importar del ICCIS** (Adapter).
+- **Registrar notas**, **cambiar la regla de cierre** en caliente (Strategy), **importar del ICCIS** (Adapter) y **registrar
+  personas** según su rol (Factory Method).
 - **Alertas y bitácora** (Observer) y **auditoría** (Decorator).
-- **Pruebas guiadas**: 11 pasos que recorren los 9 patrones y verifican cada respuesta (código HTTP y contenido), uno
-  a uno o con «Ejecutar todo».
+- **Verificación automática**: 11 pasos que recorren los 9 patrones y verifican cada respuesta (código HTTP y
+  contenido), uno a uno o con «Ejecutar todo». Para abrir el panel sin el tutorial: `/app?sin-tutorial`.
 - **Reiniciar datos** (`POST /demo/reset`): vuelve a los datos de ejemplo. Esta ruta solo existe en el modo de
   demostración (`npm run dev` y el despliegue), con `createApp(catalog, { demo: true })`.
 

@@ -5,6 +5,7 @@ const PROJECT_ID = 10;
 const people = new Map(); // id -> { name, role }
 let actor = 3; // Ana Rojas, profesora a cargo del proyecto 10
 let activeTab = 'alerts';
+let lastProject = null; // último proyecto leído (para saber quién está a cargo)
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -74,18 +75,62 @@ async function loadPeople() {
   renderWho();
 }
 
+function relation(id) {
+  const p = people.get(id);
+  if (!p) return '';
+  if (p.role === 'professor') return lastProject && lastProject.professorId === id ? 'A cargo del proyecto' : 'Profesor de otro curso';
+  return lastProject && lastProject.studentIds.includes(id) ? 'Integrante del proyecto' : 'Estudiante';
+}
+
 function renderWho() {
   const who = $('who');
   who.innerHTML = '';
   for (const [id, p] of people) {
-    if (id > 7) continue; // solo las personas del seed
     const b = document.createElement('button');
     b.className = id === actor ? 'on' : '';
-    b.innerHTML = `<b>${esc(p.name)}</b><span>${p.role === 'professor' ? 'Profesor' : 'Estudiante'} · id ${id}</span>`;
+    b.dataset.id = id;
+    const charge = p.role === 'professor' && lastProject?.professorId === id;
+    b.innerHTML = `<b>${esc(p.name)}</b><span>${p.role === 'professor' ? 'Profesor' : 'Estudiante'} · id ${id}</span>`
+      + `<em class="${charge ? 'lead-tag' : ''}">${esc(relation(id))}</em>`;
     b.onclick = () => setActor(id);
     who.append(b);
   }
-  $('send-score').textContent = `Registrar como ${nameOf(actor).split(' ')[0]}`;
+  renderPermission();
+}
+
+// Antes de enviar, el panel dice qué hará el Proxy con la persona elegida.
+function renderPermission() {
+  const box = $('perm');
+  const btn = $('send-score');
+  if (!box || !btn) return;
+  const p = people.get(actor);
+  const first = nameOf(actor).split(' ')[0];
+  let ok = false;
+  let text = '';
+  if (!p) {
+    text = 'Elija quién actúa en el paso 1.';
+  } else if (p.role === 'professor' && lastProject?.professorId === actor) {
+    ok = true;
+    text = `<b>${esc(nameOf(actor))} puede calificar:</b> está a cargo de este proyecto.`;
+  } else if (p.role === 'professor') {
+    text = `<b>${esc(nameOf(actor))} no puede calificar:</b> es profesor, pero no está a cargo de este proyecto. El Proxy responderá 403.`;
+  } else {
+    text = `<b>${esc(nameOf(actor))} no puede calificar:</b> es estudiante; puede ver el proyecto, pero no ponerse notas. El Proxy responderá 403.`;
+  }
+  if (ok && lastProject?.status === 'closed') {
+    ok = false;
+    text = `<b>${esc(nameOf(actor))} está a cargo, pero el proyecto está cerrado:</b> ya no admite notas (409).`;
+  }
+  box.className = `perm ${ok ? 'yes' : 'no'}`;
+  box.innerHTML = `<span class="perm-icon">${ok ? '✓' : '⛔'}</span><span>${text}</span>`;
+  btn.textContent = ok ? `Registrar nota como ${first}` : `Intentar como ${first} (se espera rechazo)`;
+  btn.className = ok ? 'btn primary' : 'btn warn';
+  const pol = $('perm-policy');
+  if (pol && p) {
+    const can = p.role === 'professor';
+    pol.className = `perm small ${can ? 'yes' : 'no'}`;
+    pol.innerHTML = `<span class="perm-icon">${can ? '✓' : '⛔'}</span><span>${can ? `${esc(first)} puede cambiarla (es profesor).` : `${esc(first)} no puede cambiarla: solo un profesor (403).`}</span>`;
+  }
 }
 
 async function setActor(id) {
@@ -106,10 +151,12 @@ async function refreshProject() {
   if (proj.status !== 200) {
     denied.hidden = false;
     denied.textContent = `HTTP ${proj.status} · Proxy: ${explain(proj.data?.error)}`;
+    renderPermission();
     return;
   }
   denied.hidden = true;
   const p = proj.data;
+  lastProject = p;
   const status = $('status');
   status.textContent = p.status === 'open' ? 'Abierto' : 'Cerrado';
   status.className = `pill ${p.status}`;
@@ -127,6 +174,7 @@ async function refreshProject() {
   const keep = sel.value;
   sel.innerHTML = (roster.data ?? []).map((r) => `<option value="${r.studentId}">${esc(r.name)}</option>`).join('');
   if (keep) sel.value = keep;
+  renderWho();
 }
 
 async function refreshPolicy() {
@@ -175,6 +223,8 @@ async function refreshAll() {
   await refreshFeed();
 }
 
+const clip = (t) => (t && t.length > 180 ? `${t.slice(0, 180)}…` : t);
+
 function showResult(id, res, okText, tags) {
   const box = $(id);
   box.hidden = false;
@@ -182,7 +232,7 @@ function showResult(id, res, okText, tags) {
   box.className = `result ${ok ? 'ok' : 'bad'}`;
   const tagHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
   box.innerHTML = `<div>${tagHtml}<b>HTTP ${res.status}</b> · ${esc(ok ? okText(res.data) : explain(res.data?.error))}</div>`
-    + `<div class="code">${esc(JSON.stringify(res.data))}</div>`;
+    + `<div class="code">${esc(clip(JSON.stringify(res.data)))}</div>`;
 }
 
 // ------------------------------------------------------------ acciones
@@ -195,6 +245,7 @@ async function sendScore() {
   showResult('score-result', res, (d) => `Nota guardada. Promedio ${fmt(d.average)}; el proyecto queda ${d.status === 'open' ? 'abierto' : 'cerrado'}.`, tags);
   flash('score-card');
   await refreshAll();
+  return res;
 }
 
 async function changePolicy(name) {
@@ -202,6 +253,7 @@ async function changePolicy(name) {
   showResult('policy-result', res, (d) => `Regla activa: ${POLICY_ES[d.current.name]?.[0] ?? d.current.name}.`, ['Strategy']);
   flash('policy-card');
   await refreshAll();
+  return res;
 }
 
 async function importIccis() {
@@ -210,12 +262,26 @@ async function importIccis() {
   showResult('import-result', res, (d) => `Importado como «${d.title}», inicio ${d.startDate} (traducido de DD/MM/AAAA).`, tags);
   flash('import-card');
   await refreshAll();
+  return res;
+}
+
+async function createMember() {
+  const role = $('m-role').value;
+  const name = $('m-name').value.trim();
+  const body = { role, name, email: `${name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').trim().replace(/ +/g, '.')}@ues.edu`, country: 'Colombia' };
+  if (role === 'professor') body.specialty = $('m-spec').value;
+  const res = await api('POST', '/members', body);
+  showResult('member-result', res, (d) => `${d.name} quedó creado como ${d.role === 'student' ? 'estudiante' : 'profesor'} (id ${d.id}); ya aparece en «Actuar como».`, ['Factory Method']);
+  flash('member-card');
+  await loadPeople();
+  return res;
 }
 
 async function resetData() {
   demoState = null; // el reinicio parte del seed, no del estado guardado
   const res = await api('POST', '/demo/reset');
-  for (const id of ['score-result', 'policy-result', 'import-result']) $(id).hidden = true;
+  for (const id of ['score-result', 'policy-result', 'import-result', 'member-result']) $(id).hidden = true;
+  $('iccis-code').value = 'iccis-002';
   await loadPeople();
   await refreshAll();
   flash('project-card');
@@ -348,6 +414,204 @@ function selectTab(tab) {
   refreshFeed();
 }
 
+
+// ------------------------------------------------------------ tutorial
+
+// Recorrido guiado: oscurece la pantalla, ilumina la parte que se usa y explica
+// qué se hace, cómo se hace y qué pasó. Las acciones son reales (misma API).
+const setScore = (studentId, score) => {
+  $('student').value = String(studentId);
+  $('score').value = String(score);
+  $('score-out').textContent = String(score);
+};
+const first = (id) => nameOf(id).split(' ')[0];
+
+const TOUR = [
+  { title: 'Tutorial: los 9 patrones en acción',
+    body: 'En unos minutos vas a usar la API real como distintas personas y vas a ver qué patrón de diseño responde en cada caso. En cada paso se ilumina la parte de la pantalla que se usa. Empezamos con datos limpios.',
+    prepare: async () => { await resetData(); restart(); } },
+  { target: '#who-card', title: '¿Quién está usando el sistema?',
+    body: 'Aquí eliges quién actúa. La API lo sabe por la cabecera <code>X-User-Id</code>. <b>Ana Rojas</b> está a cargo del proyecto; <b>Luis Prado</b> es profesor de otro curso; Sofía, Mateo y Valentina son estudiantes del proyecto.' },
+  { target: '#project-card', title: 'El proyecto que vamos a calificar',
+    body: 'Lo dirige Ana. La tabla recorre a sus integrantes con un <b>Iterator</b>, sin saber cómo se guardan. Nadie tiene nota todavía y el proyecto está <b>ABIERTO</b>.' },
+  { target: '#score-card', title: 'Sofía intenta ponerse una nota',
+    prepare: async () => { await setActor(5); setScore(5, 95); },
+    body: 'Ahora actúa <b>Sofía</b>, que es estudiante. Mira el aviso rojo: el panel ya te anticipa que no podrá. Pulsa <b>Hacerlo</b> para intentarlo igual.',
+    do: () => sendScore(),
+    after: (r) => `La API respondió <b>${r.status}</b>. El <b>Proxy</b> tiene la misma interfaz que el servicio real, pero revisa quién llama antes de dejar pasar la petición. No se guardó nada.`,
+    resultTarget: '#score-card' },
+  { target: '#score-card', title: 'Luis tampoco puede',
+    prepare: async () => { await setActor(4); setScore(5, 95); },
+    body: '<b>Luis</b> es profesor, pero no de este proyecto. El Proxy no solo mira el rol: también exige que sea quien está a cargo.',
+    do: () => sendScore(),
+    after: (r) => `Otra vez <b>${r.status}</b>. Conclusión: solo <b>Ana</b> puede calificar este proyecto.` },
+  { target: '#score-card', title: 'Ana califica a Sofía con 95',
+    prepare: async () => { await setActor(3); setScore(5, 95); },
+    body: 'Ahora sí actúa <b>Ana</b>, y el aviso está en verde.',
+    do: () => sendScore(),
+    after: (r) => `<b>${r.status}</b>: nota guardada. Por el camino, el <b>Decorator</b> de auditoría registró la acción y el <b>Observer</b> anotó la nota en la bitácora.`,
+    resultTarget: '#project-card' },
+  { target: '#score-card', title: 'Ana califica a Mateo con 90',
+    prepare: async () => { await setActor(3); setScore(6, 90); },
+    body: 'Una segunda nota aprobatoria.',
+    do: () => sendScore(),
+    after: (r) => `Promedio <b>${fmt(r.data?.average)}</b>. Con la regla actual («mitad o más de las notas bajo 70») el proyecto sigue <b>ABIERTO</b>.`,
+    resultTarget: '#project-card' },
+  { target: '#policy-card', title: 'Cambiar la regla de cierre en caliente',
+    prepare: async () => { await setActor(3); },
+    body: 'La regla de cierre es una <b>Strategy</b>: varias reglas con la misma interfaz. Vamos a pasar a «Promedio bajo 70» sin redesplegar ni tocar el servicio de notas.',
+    do: () => changePolicy('low-average'),
+    after: () => 'Listo: ahora manda «Promedio bajo 70». El servicio de notas no cambió; solo se cambió la estrategia que consulta.' },
+  { target: '#score-card', title: 'Ana califica a Valentina con 20',
+    prepare: async () => { await setActor(3); setScore(7, 20); },
+    body: 'Con la regla original, 1 de 3 notas bajo 70 no cerraría el proyecto. Con la nueva, decide el promedio.',
+    do: () => sendScore(),
+    after: (r) => `Promedio <b>${fmt(r.data?.average)}</b> &lt; 70: el proyecto quedó <b>CERRADO</b>.`,
+    resultTarget: '#project-card' },
+  { target: '#activity-card', title: 'La alerta llegó sola',
+    prepare: async () => { selectTab('alerts'); },
+    body: 'Nadie pidió crear esta alerta: el <b>Observer</b> de alertas está suscrito a las notas, vio el cierre y avisó a Ana y a los estudiantes. El servicio de notas ni sabe que existe.' },
+  { target: '#activity-card', title: 'Todo quedó auditado',
+    prepare: async () => { selectTab('audit'); },
+    body: 'El <b>Decorator</b> de auditoría envuelve el servicio y registra cada acción que tuvo éxito, sin tocar las reglas de negocio. Los intentos que el Proxy rechazó no aparecen.' },
+  { target: '#import-card', title: 'Traer un proyecto de otro sistema',
+    prepare: async () => { await setActor(4); $('iccis-code').value = 'iccis-002'; },
+    body: 'El catálogo del ICCIS habla otro idioma: <i>nombre</i> y fechas <i>DD/MM/AAAA</i>. Como <b>Luis</b> (profesor del curso 9) importamos <code>iccis-002</code>.',
+    do: () => importIccis(),
+    after: (r) => r.status === 201
+      ? `<b>201</b>: el <b>Adapter</b> lo tradujo a «${esc(r.data.title)}» con fecha <b>${esc(r.data.startDate)}</b>, y el <b>Builder</b> validó las reglas antes de guardarlo.`
+      : `La API respondió <b>${r.status}</b>: ${esc(explain(r.data?.error))}` },
+  { target: '#import-card', title: 'Una regla que protege el Builder',
+    prepare: async () => { await setActor(4); $('iccis-code').value = 'ICCIS-001'; },
+    body: 'Regla del ICCIS: un profesor dirige <b>un solo</b> proyecto. Luis ya tiene uno. ¿Qué pasa si intenta importar otro?',
+    do: () => importIccis(),
+    after: (r) => `<b>${r.status}</b>: rechazado. El método <code>build()</code> del Builder valida la regla antes de crear nada.` },
+  { target: '#member-card', title: 'Registrar a una persona',
+    prepare: async () => { $('m-role').value = 'student'; $('m-role').dispatchEvent(new Event('change')); $('m-name').value = 'Camila Torres'; },
+    body: 'Se envía solo el <b>rol</b>, y la <b>Factory Method</b> decide qué crear: un estudiante va a su tabla; un profesor, además, exige una especialidad.',
+    do: () => createMember(),
+    after: (r) => `<b>${r.status}</b>: ${esc(r.data?.name)} quedó creada como estudiante (id ${r.data?.id}) y ya aparece en «Actuar como».`,
+    resultTarget: '#who-card' },
+  { target: '#guided-card', title: '¡Listo! Viste los 9 patrones',
+    body: 'Proxy, Decorator, Observer, Iterator, Strategy, Adapter, Builder y Factory Method, todos sobre un único almacén (<b>Singleton</b>). Para repetir todo de un golpe y comprobarlo, usa <b>Ejecutar todo</b> en la verificación automática. <b>Reiniciar datos</b> vuelve al inicio.' },
+];
+
+let tourIdx = -1;
+let tourRes = null;
+let tourBusy = false;
+let tourEl = null;
+
+async function tourStart() {
+  $('tour').hidden = false;
+  document.body.classList.add('touring');
+  await tourGo(0);
+}
+
+function tourEnd() {
+  tourIdx = -1;
+  tourEl = null;
+  $('tour').hidden = true;
+  document.body.classList.remove('touring');
+  try { sessionStorage.setItem('ues-tour-seen', '1'); } catch { /* sin almacenamiento */ }
+}
+
+async function tourGo(i) {
+  tourIdx = i;
+  tourRes = null;
+  const s = TOUR[i];
+  tourBusy = true;
+  renderBubble();
+  if (s.prepare) await s.prepare();
+  tourBusy = false;
+  await tourFocus(s.target);
+}
+
+async function tourFocus(sel) {
+  tourEl = sel ? document.querySelector(sel) : null;
+  if (tourEl) {
+    tourEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await sleep(450);
+  }
+  renderBubble();
+  placeTour();
+}
+
+async function tourDo() {
+  const s = TOUR[tourIdx];
+  tourBusy = true;
+  renderBubble();
+  tourRes = await s.do();
+  tourBusy = false;
+  await tourFocus(s.resultTarget ?? s.target);
+}
+
+function renderBubble() {
+  const s = TOUR[tourIdx];
+  if (!s) return;
+  const last = tourIdx === TOUR.length - 1;
+  const pending = s.do && !tourRes;
+  const text = tourRes && s.after ? s.after(tourRes) : s.body;
+  const label = tourRes ? 'Qué pasó' : s.do ? 'Qué vamos a hacer' : 'Qué estás viendo';
+  $('tour-bubble').innerHTML = `
+    <div class="tour-top"><span class="tour-n">Paso ${tourIdx + 1} de ${TOUR.length}</span><button class="tour-x" id="tour-x" aria-label="Salir del tutorial">✕</button></div>
+    <div class="tour-bar"><i style="width:${((tourIdx + (tourRes || !s.do ? 1 : 0.5)) / TOUR.length) * 100}%"></i></div>
+    <h3>${s.title}</h3>
+    <p class="tour-label ${tourRes ? (tourRes.status < 300 ? 'ok' : 'bad') : ''}">${label}</p>
+    <p>${text}</p>
+    <div class="tour-actions">
+      <button class="btn ghost" id="tour-back" ${tourIdx === 0 || tourBusy ? 'disabled' : ''}>◂ Atrás</button>
+      ${pending
+        ? `<button class="btn primary" id="tour-do" ${tourBusy ? 'disabled' : ''}>${tourBusy ? 'Un momento…' : 'Hacerlo ▸'}</button>`
+        : `<button class="btn primary" id="tour-next" ${tourBusy ? 'disabled' : ''}>${last ? 'Terminar ✓' : tourIdx === 0 ? 'Empezar ▸' : 'Siguiente ▸'}</button>`}
+    </div>`;
+  $('tour-x').onclick = tourEnd;
+  $('tour-back').onclick = () => tourGo(tourIdx - 1);
+  if ($('tour-do')) $('tour-do').onclick = tourDo;
+  if ($('tour-next')) $('tour-next').onclick = () => (last ? tourEnd() : tourGo(tourIdx + 1));
+}
+
+function placeTour() {
+  const spot = $('tour-spot');
+  const bubble = $('tour-bubble');
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (!tourEl) {
+    spot.style.cssText = `top:${vh / 2}px;left:${vw / 2}px;width:0;height:0;`;
+    bubble.style.cssText = `top:${Math.max(16, vh / 2 - bubble.offsetHeight / 2)}px;left:${Math.max(16, vw / 2 - bubble.offsetWidth / 2)}px;`;
+    return;
+  }
+  const r = tourEl.getBoundingClientRect();
+  const pad = 8;
+  spot.style.cssText = `top:${r.top - pad}px;left:${r.left - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px;`;
+  if (vw < 700) { // móvil: el globo va abajo, fijo
+    bubble.style.cssText = 'left:12px;right:12px;bottom:12px;top:auto;width:auto;';
+    return;
+  }
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  let left;
+  let top;
+  if (r.right + 24 + bw < vw) { left = r.right + 24; top = r.top; }
+  else if (r.left - 24 - bw > 0) { left = r.left - 24 - bw; top = r.top; }
+  else if (r.bottom + 16 + bh < vh) { left = r.left; top = r.bottom + 16; }
+  else { left = r.left; top = r.top - 16 - bh; }
+  left = Math.min(Math.max(16, left), vw - bw - 16);
+  top = Math.min(Math.max(16, top), vh - bh - 16);
+  bubble.style.cssText = `top:${top}px;left:${left}px;`;
+}
+
+window.addEventListener('resize', () => { if (tourIdx >= 0) placeTour(); });
+window.addEventListener('scroll', () => { if (tourIdx >= 0) placeTour(); }, { passive: true });
+document.addEventListener('keydown', (e) => {
+  if (tourIdx < 0 || tourBusy) return;
+  if (e.key === 'Escape') tourEnd();
+  if (e.key === 'ArrowRight' || e.key === 'Enter') {
+    e.preventDefault();
+    (document.getElementById('tour-do') ?? document.getElementById('tour-next'))?.click();
+  }
+  if (e.key === 'ArrowLeft' && tourIdx > 0) tourGo(tourIdx - 1);
+});
+
 // ------------------------------------------------------------ arranque
 
 function press(btn, fn) {
@@ -364,6 +628,9 @@ function press(btn, fn) {
 $('score').addEventListener('input', (e) => { $('score-out').textContent = e.target.value; });
 press($('send-score'), sendScore);
 press($('import'), importIccis);
+press($('m-send'), createMember);
+$('m-role').addEventListener('change', () => { $('m-spec-wrap').hidden = $('m-role').value !== 'professor'; });
+$('tour-start').addEventListener('click', tourStart);
 press($('reset'), async () => { await resetData(); restart(); });
 press($('step'), runStep);
 $('run-all').addEventListener('click', runAll);
@@ -371,9 +638,14 @@ $('restart').addEventListener('click', restart);
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
 
 // Para la grabación del video y las pruebas automatizadas.
-window.panel = { runStep, runAll, restart, resetData, setActor };
+window.panel = { runStep, runAll, restart, resetData, setActor, tourStart, tourGo, tourDo, tourEnd };
 
 renderSteps();
 if (!demoState) await api('POST', '/demo/reset'); // primera visita: copia limpia de los datos
 await loadPeople();
 await refreshAll();
+
+// Primera visita en esta pestaña: se ofrece el tutorial.
+let seen = false;
+try { seen = sessionStorage.getItem('ues-tour-seen') === '1'; } catch { /* sin almacenamiento */ }
+if (!seen && !new URLSearchParams(location.search).has('sin-tutorial')) tourStart();
