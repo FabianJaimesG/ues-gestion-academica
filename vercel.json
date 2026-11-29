@@ -8,5 +8,8 @@
       "destination": "/api"
     }
   ],
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "regions": [
+    "iad1"
+  ]
 }

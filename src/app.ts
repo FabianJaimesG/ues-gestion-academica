@@ -8,6 +8,7 @@ import {
 } from './academic-service.js';
 import { closingRule } from './closing-policies.js';
 import { Database } from './database.js';
+import { demoRoutes, demoState } from './demo-routes.js';
 import { DomainError } from './errors.js';
 import { IccisCatalogAdapter, type ProjectCatalog } from './iccis-adapter.js';
 import { creatorFor } from './members.js';
@@ -15,11 +16,17 @@ import { ProjectRoster, type RosterEntry } from './project-roster.js';
 import { projectsFor } from './projects.js';
 import type { Member } from './types.js';
 
-export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
+export interface AppOptions {
+  // Mounts POST /demo/reset for the web panel (dev server and Vercel only).
+  demo?: boolean;
+}
+
+export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter(), options: AppOptions = {}) {
   const app = express();
   const db = Database.getInstance();
   const projects = (req: Request) => projectsFor(currentUser(req));
   app.use(express.json());
+  if (options.demo) app.use(demoState());
 
   // Portada: qué es la API y por dónde empezar (útil al abrir la URL desplegada).
   app.get('/', (_req, res) => {
@@ -27,8 +34,9 @@ export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
       api: 'UES · Gestión académica',
       descripcion: 'Backend de la Universidad Élite Suramericana y el ICCIS con 9 patrones GoF integrados',
       repositorio: 'https://github.com/FabianJaimesG/ues-gestion-academica',
+      panel: '/app',
       patrones: ['Singleton', 'Factory Method', 'Builder', 'Adapter', 'Decorator', 'Proxy', 'Observer', 'Iterator', 'Strategy'],
-      pruebe: ['GET /faculties', 'GET /courses', 'GET /projects (con X-User-Id: 3)', 'GET /closing-policy', 'GET /alerts'],
+      pruebe: ['Panel web de pruebas: /app', 'GET /faculties', 'GET /courses', 'GET /projects (con X-User-Id: 3)', 'GET /closing-policy', 'GET /alerts'],
       nota: 'Datos de ejemplo en memoria: se reinician cuando el servidor arranca de nuevo.',
     });
   });
@@ -115,6 +123,8 @@ export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
     closingRule.use(String(body(req).policy ?? ''));
     res.json({ current: closingRule.current, available: closingRule.available() });
   });
+
+  if (options.demo) app.use(demoRoutes());
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DomainError) {

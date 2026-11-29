@@ -2,7 +2,18 @@
 
 Backend en **TypeScript + Express** para la **Universidad Élite Suramericana (UES)** y su centro de investigación, el **ICCIS**. Aplica de forma integrada los **9 patrones de diseño GoF** (3 creacionales, 3 estructurales y 3 de comportamiento) sobre un mismo servicio académico.
 
-Proyecto de Aplicación (evaluación final) de la materia *Patrones de Desarrollo de Software* — Corporación Universitaria de Asturias. El documento de entrega está en [`docs/proyecto-aplicacion-entrega.pdf`](docs/proyecto-aplicacion-entrega.pdf).
+Proyecto de Aplicación (evaluación final) de la materia *Patrones de Desarrollo de Software* — Corporación Universitaria de Asturias.
+
+## 📦 Entrega
+
+| | |
+|---|---|
+| **Aplicación en línea** | API: https://ues-gestion-academica.vercel.app · **Panel web de pruebas: https://ues-gestion-academica.vercel.app/app** |
+| **Punto de ejecución** | [Cómo ejecutarlo](#cómo-ejecutarlo) (Node.js 20+: `npm install`, `npm test`, `npm run dev`, `npm run demo`) y [Panel de pruebas](#panel-de-pruebas-frontend) |
+| **Video de explicación** | https://youtu.be/b5aZ6DHNlc8 (YouTube, 4:22) |
+| **Informe (PDF)** | [`docs/proyecto-aplicacion-entrega.pdf`](docs/proyecto-aplicacion-entrega.pdf) |
+
+Esta sección se mantiene al día: si algo de la entrega se actualiza, el enlace vigente queda aquí.
 
 ---
 
@@ -39,14 +50,29 @@ Requiere Node.js 20+ (probado con Node 24).
 
 ```bash
 npm install
-npm test                  # 37 pruebas
+npm test                  # 39 pruebas
 npm run typecheck         # TypeScript estricto
 
-npm run dev               # API en http://localhost:3000 con datos de ejemplo
+npm run dev               # API en http://localhost:3000 con datos de ejemplo y panel en /app
 npm run demo              # demo end-to-end de los 9 patrones (46 peticiones reales)
 ```
 
 Los datos viven en memoria: se reinician cada vez que arranca el servidor. La salida real de la demo queda guardada en `scripts/demo-output.txt`.
+
+### Panel de pruebas (frontend)
+
+**https://ues-gestion-academica.vercel.app/app** (en local: http://localhost:3000/app con `npm run dev`).
+
+Una página sin frameworks (`public/app/`) para probar la API desde el navegador, sin `curl`:
+
+- **Actuar como** profesora, profesor o estudiante (envía la cabecera `X-User-Id`) y ver qué deja hacer el Proxy.
+- **Proyecto del ICCIS** con estado, promedio, % de notas bajo 70, aviso de riesgo (Decorator) e integrantes (Iterator).
+- **Registrar notas**, **cambiar la regla de cierre** en caliente (Strategy) e **importar del ICCIS** (Adapter).
+- **Alertas y bitácora** (Observer) y **auditoría** (Decorator).
+- **Pruebas guiadas**: 11 pasos que recorren los 9 patrones y verifican cada respuesta (código HTTP y contenido), uno
+  a uno o con «Ejecutar todo».
+- **Reiniciar datos** (`POST /demo/reset`): vuelve a los datos de ejemplo. Esta ruta solo existe en el modo de
+  demostración (`npm run dev` y el despliegue), con `createApp(catalog, { demo: true })`.
 
 ### Demo en línea
 
@@ -58,24 +84,25 @@ profesora Ana Rojas y `5` es la estudiante Sofía Lima.
 curl https://ues-gestion-academica.vercel.app/
 curl https://ues-gestion-academica.vercel.app/projects -H 'X-User-Id: 3'
 curl https://ues-gestion-academica.vercel.app/closing-policy
+curl -X POST https://ues-gestion-academica.vercel.app/demo/reset   # vuelve a los datos de ejemplo
 
 # La demo completa contra la API desplegada (necesita datos recién sembrados)
 BASE=https://ues-gestion-academica.vercel.app npm run demo
 ```
 
 El despliegue usa `api/index.js`, que exporta la app compilada en `dist/` con los datos ya cargados, y `vercel.json`,
-que reescribe todas las rutas a esa función. Como los datos están en memoria, se reinician cuando la función arranca
+que reescribe todas las rutas a esa función; el panel se sirve como archivo estático desde `public/app`. Como los datos están en memoria, se reinician cuando la función arranca
 en frío, y cualquier visitante puede modificarlos mientras tanto. Es un entorno de demostración, no de producción.
 
 ---
 
 ## Pruebas y cobertura
 
-**37 pruebas** (`node:test`, sin librerías externas), todas en verde: Singleton, Factory Method, Builder, Adapter, Decorator, Proxy, Observer, Iterator y Strategy, más 2 pruebas de flujo HTTP completo.
+**39 pruebas** (`node:test`, sin librerías externas), todas en verde: Singleton, Factory Method, Builder, Adapter, Decorator, Proxy, Observer, Iterator y Strategy, 2 pruebas de flujo HTTP completo y 2 del reinicio del modo demo.
 
 | Líneas | Ramas | Funciones |
 |---:|---:|---:|
-| 97,6 % | 95,1 % | 93,8 % |
+| 97,2 % | 95,3 % | 93,5 % |
 
 ---
 

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel de pruebas · UES Gestión académica</title>
+  <meta name="description" content="Pruebe desde el navegador los 9 patrones GoF del backend de la UES y el ICCIS.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Proyecto de Aplicación · Patrones de Desarrollo de Software</p>
+      <h1>Panel de pruebas <span>UES · Gestión académica</span></h1>
+      <p class="lead">Pruebe la API real desde el navegador: elija quién actúa, registre notas, cambie la regla de cierre y vea qué patrón responde en cada caso.</p>
+    </div>
+    <div class="top-actions">
+      <button id="reset" class="btn ghost" title="Vuelve a los datos de ejemplo">↺ Reiniciar datos</button>
+      <a class="btn ghost" href="https://github.com/FabianJaimesG/ues-gestion-academica" target="_blank" rel="noopener">Código</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col">
+      <article class="card" id="who-card">
+        <h2>1 · Actuar como</h2>
+        <p class="hint">La API identifica a quien llama con la cabecera <code>X-User-Id</code>. El <b>Proxy</b> decide qué puede ver y hacer cada rol.</p>
+        <div class="who" id="who"></div>
+      </article>
+
+      <article class="card" id="project-card">
+        <div class="card-head">
+          <h2>2 · Proyecto del ICCIS</h2>
+          <span class="pill" id="status">—</span>
+        </div>
+        <p class="title" id="ptitle">Cargando…</p>
+        <div class="stats">
+          <div><b id="avg">—</b><span>Promedio</span></div>
+          <div><b id="ratio">—</b><span>Notas bajo 70</span></div>
+          <div><b id="policy-mini">—</b><span>Regla de cierre</span></div>
+        </div>
+        <p class="warning" id="warning" hidden></p>
+        <table class="roster">
+          <thead><tr><th>Integrante <small>(Iterator)</small></th><th>País</th><th>Nota</th></tr></thead>
+          <tbody id="roster"></tbody>
+        </table>
+        <p class="denied" id="denied" hidden></p>
+      </article>
+
+      <article class="card" id="score-card">
+        <h2>3 · Registrar una nota</h2>
+        <div class="form">
+          <label>Estudiante
+            <select id="student"></select>
+          </label>
+          <label>Nota <output id="score-out">95</output>
+            <input id="score" type="range" min="0" max="100" value="95">
+          </label>
+          <button id="send-score" class="btn primary">Registrar nota</button>
+        </div>
+        <div class="result" id="score-result" hidden></div>
+      </article>
+
+      <div class="two">
+        <article class="card" id="policy-card">
+          <h2>4 · Regla de cierre <small>Strategy</small></h2>
+          <p class="hint">Se cambia en caliente, sin redesplegar. Solo un profesor puede cambiarla.</p>
+          <div class="policies" id="policies"></div>
+          <div class="result" id="policy-result" hidden></div>
+        </article>
+
+        <article class="card" id="import-card">
+          <h2>5 · Importar del ICCIS <small>Adapter</small></h2>
+          <p class="hint">El catálogo del ICCIS usa otro formato (<i>nombre</i>, <i>fechaInicio</i> DD/MM/AAAA). El adaptador lo traduce. Pruébelo como <b>Luis Prado</b>, profesor del curso 9.</p>
+          <div class="form inline">
+            <input id="iccis-code" value="iccis-002" aria-label="Código ICCIS">
+            <button id="import" class="btn">Importar al curso 9</button>
+          </div>
+          <div class="result" id="import-result" hidden></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="col">
+      <article class="card guided" id="guided-card">
+        <div class="card-head">
+          <h2>Pruebas guiadas</h2>
+          <span class="score" id="guided-score">0 / 0</span>
+        </div>
+        <p class="hint">Un recorrido por los patrones con comprobación automática: cada paso hace una petición real y verifica la respuesta.</p>
+        <div class="guided-actions">
+          <button id="step" class="btn primary">Siguiente paso ▸</button>
+          <button id="run-all" class="btn">Ejecutar todo</button>
+          <button id="restart" class="btn ghost">Empezar de nuevo</button>
+        </div>
+        <ol class="steps" id="steps"></ol>
+      </article>
+
+      <article class="card" id="activity-card">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="alerts" class="on">Alertas <small>Observer</small></button>
+          <button role="tab" data-tab="log">Bitácora <small>Observer</small></button>
+          <button role="tab" data-tab="audit">Auditoría <small>Decorator</small></button>
+        </div>
+        <div class="feed" id="feed"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Cada navegador trabaja con su propia copia de los datos de ejemplo (se guarda en esta pestaña). Use <b>Reiniciar datos</b> para volver al inicio.
+    · API: <a href="/">JSON de la portada</a>
+  </footer>
+
+  <script type="module" src="/app/app.js"></script>
+</body>
+</html>
