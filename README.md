@@ -11,7 +11,7 @@ Proyecto de Aplicación (evaluación final) de la materia *Patrones de Desarroll
 | **Aplicación en línea** | API: https://ues-gestion-academica.vercel.app · **Panel web de pruebas: https://ues-gestion-academica.vercel.app/app** |
 | **Punto de ejecución** | [Cómo ejecutarlo](#cómo-ejecutarlo) (Node.js 20+: `npm install`, `npm test`, `npm run dev`, `npm run demo`) y [Panel de pruebas](#panel-de-pruebas-frontend) |
 | **Video de explicación** | **https://youtu.be/v4xDlN0OM8g** (YouTube, 4:55, incluye el panel de pruebas) · versión anterior sin el panel: https://youtu.be/b5aZ6DHNlc8 |
-| **Informe (PDF)** | [`docs/proyecto-aplicacion-entrega.pdf`](docs/proyecto-aplicacion-entrega.pdf) (versión 3, con el panel de pruebas y el video actual) |
+| **Informe (PDF)** | [`docs/proyecto-aplicacion-entrega.pdf`](docs/proyecto-aplicacion-entrega.pdf) (versión vigente, la misma subida al campus: panel con tutorial, permisos visibles y video actual) |
 
 Esta sección se mantiene al día: si algo de la entrega se actualiza, el enlace vigente queda aquí.
 
