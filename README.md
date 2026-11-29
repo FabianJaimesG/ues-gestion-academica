@@ -48,6 +48,25 @@ npm run demo              # demo end-to-end de los 9 patrones (46 peticiones rea
 
 Los datos viven en memoria: se reinician cada vez que arranca el servidor. La salida real de la demo queda guardada en `scripts/demo-output.txt`.
 
+### Demo en línea
+
+La API está desplegada en Vercel: **https://ues-gestion-academica.vercel.app**. Arranca con los mismos datos de
+ejemplo de `src/seed.ts`. Las rutas que actúan en nombre de alguien piden la cabecera `X-User-Id`: `3` es la
+profesora Ana Rojas y `5` es la estudiante Sofía Lima.
+
+```bash
+curl https://ues-gestion-academica.vercel.app/
+curl https://ues-gestion-academica.vercel.app/projects -H 'X-User-Id: 3'
+curl https://ues-gestion-academica.vercel.app/closing-policy
+
+# La demo completa contra la API desplegada (necesita datos recién sembrados)
+BASE=https://ues-gestion-academica.vercel.app npm run demo
+```
+
+El despliegue usa `api/index.js`, que exporta la app compilada en `dist/` con los datos ya cargados, y `vercel.json`,
+que reescribe todas las rutas a esa función. Como los datos están en memoria, se reinician cuando la función arranca
+en frío, y cualquier visitante puede modificarlos mientras tanto. Es un entorno de demostración, no de producción.
+
 ---
 
 ## Pruebas y cobertura

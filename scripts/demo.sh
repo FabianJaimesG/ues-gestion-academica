@@ -9,6 +9,8 @@
 # Uso:   ./scripts/demo.sh                      (puerto 3099 por defecto)
 #        PORT=4000 ./scripts/demo.sh
 #        ./scripts/demo.sh | tee scripts/demo-output.txt
+#        BASE=https://ues-gestion-academica.vercel.app ./scripts/demo.sh
+#             (contra una API ya desplegada; necesita datos recién sembrados)
 #
 # Datos de ejemplo (ids fijos porque el seed es determinista):
 #   facultades 1 Ciencias de la Salud, 2 Ingeniería
@@ -23,7 +25,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 PORT="${PORT:-3099}"
-BASE="http://localhost:$PORT"
+EXTERNAL_BASE="${BASE:-}"
+BASE="${BASE:-http://localhost:$PORT}"
 SERVER_LOG="$(mktemp)"
 SERVER_PID=""
 CHECKS=0
@@ -114,25 +117,27 @@ field() {
 
 # ------------------------------------------------------ arranque del servidor
 
-if curl -s -o /dev/null "$BASE/faculties"; then
+if [[ -n "$EXTERNAL_BASE" ]]; then
+  echo "Usando la API ya desplegada en $BASE (no se levanta servidor local)"
+elif curl -s -o /dev/null "$BASE/faculties"; then
   echo "Ya hay algo escuchando en el puerto $PORT. Usa otro: PORT=4000 $0" >&2
   exit 1
+else
+  echo "Levantando la API en $BASE con datos de ejemplo (node --import tsx src/server.ts --seed)..."
+  PORT="$PORT" node --import tsx src/server.ts --seed >"$SERVER_LOG" 2>&1 &
+  SERVER_PID=$!
+
+  for _ in $(seq 1 50); do
+    curl -s -o /dev/null "$BASE/faculties" && break
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      echo "El servidor no arrancó:" >&2
+      cat "$SERVER_LOG" >&2
+      exit 1
+    fi
+    sleep 0.2
+  done
+  echo "Servidor listo: $(head -n 1 "$SERVER_LOG")"
 fi
-
-echo "Levantando la API en $BASE con datos de ejemplo (node --import tsx src/server.ts --seed)..."
-PORT="$PORT" node --import tsx src/server.ts --seed >"$SERVER_LOG" 2>&1 &
-SERVER_PID=$!
-
-for _ in $(seq 1 50); do
-  curl -s -o /dev/null "$BASE/faculties" && break
-  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    echo "El servidor no arrancó:" >&2
-    cat "$SERVER_LOG" >&2
-    exit 1
-  fi
-  sleep 0.2
-done
-echo "Servidor listo: $(head -n 1 "$SERVER_LOG")"
 echo "Formateador de JSON: ${FMT[*]}"
 
 # =================================================================== CP1
@@ -344,7 +349,7 @@ call 200 PUT /closing-policy "$CARLA" '{"policy": "failing-ratio"}'
 echo
 echo "=================================================================="
 echo "Comprobaciones: $((CHECKS - FAILED)) de $CHECKS con el código HTTP esperado."
-echo "Bajando el servidor (pid $SERVER_PID)."
+[[ -n "$SERVER_PID" ]] && echo "Bajando el servidor (pid $SERVER_PID)."
 stop_server
 SERVER_PID=""
 if [[ $FAILED -gt 0 ]]; then

@@ -21,6 +21,18 @@ export function createApp(catalog: ProjectCatalog = new IccisCatalogAdapter()) {
   const projects = (req: Request) => projectsFor(currentUser(req));
   app.use(express.json());
 
+  // Portada: qué es la API y por dónde empezar (útil al abrir la URL desplegada).
+  app.get('/', (_req, res) => {
+    res.json({
+      api: 'UES · Gestión académica',
+      descripcion: 'Backend de la Universidad Élite Suramericana y el ICCIS con 9 patrones GoF integrados',
+      repositorio: 'https://github.com/FabianJaimesG/ues-gestion-academica',
+      patrones: ['Singleton', 'Factory Method', 'Builder', 'Adapter', 'Decorator', 'Proxy', 'Observer', 'Iterator', 'Strategy'],
+      pruebe: ['GET /faculties', 'GET /courses', 'GET /projects (con X-User-Id: 3)', 'GET /closing-policy', 'GET /alerts'],
+      nota: 'Datos de ejemplo en memoria: se reinician cuando el servidor arranca de nuevo.',
+    });
+  });
+
   app.get('/faculties', (_req, res) => {
     res.json([...db.faculties.values()]);
   });
