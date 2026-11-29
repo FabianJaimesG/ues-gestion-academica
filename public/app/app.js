@@ -133,7 +133,13 @@ function renderPermission() {
   }
 }
 
+// Un resultado viejo confunde: se borra al cambiar quién actúa o qué se va a enviar.
+function clearResults(...ids) {
+  for (const id of ids.length ? ids : ['score-result', 'policy-result', 'import-result', 'member-result']) $(id).hidden = true;
+}
+
 async function setActor(id) {
+  if (id !== actor) clearResults();
   actor = id;
   renderWho();
   flash('who-card');
@@ -420,6 +426,7 @@ function selectTab(tab) {
 // Recorrido guiado: oscurece la pantalla, ilumina la parte que se usa y explica
 // qué se hace, cómo se hace y qué pasó. Las acciones son reales (misma API).
 const setScore = (studentId, score) => {
+  clearResults('score-result');
   $('student').value = String(studentId);
   $('score').value = String(score);
   $('score-out').textContent = String(score);
@@ -482,7 +489,7 @@ const TOUR = [
       ? `<b>201</b>: el <b>Adapter</b> lo tradujo a «${esc(r.data.title)}» con fecha <b>${esc(r.data.startDate)}</b>, y el <b>Builder</b> validó las reglas antes de guardarlo.`
       : `La API respondió <b>${r.status}</b>: ${esc(explain(r.data?.error))}` },
   { target: '#import-card', title: 'Una regla que protege el Builder',
-    prepare: async () => { await setActor(4); $('iccis-code').value = 'ICCIS-001'; },
+    prepare: async () => { await setActor(4); $('iccis-code').value = 'ICCIS-001'; clearResults('import-result'); },
     body: 'Regla del ICCIS: un profesor dirige <b>un solo</b> proyecto. Luis ya tiene uno. ¿Qué pasa si intenta importar otro?',
     do: () => importIccis(),
     after: (r) => `<b>${r.status}</b>: rechazado. El método <code>build()</code> del Builder valida la regla antes de crear nada.` },
@@ -625,7 +632,10 @@ function press(btn, fn) {
   });
 }
 
-$('score').addEventListener('input', (e) => { $('score-out').textContent = e.target.value; });
+$('score').addEventListener('input', (e) => { $('score-out').textContent = e.target.value; clearResults('score-result'); });
+$('student').addEventListener('change', () => clearResults('score-result'));
+$('iccis-code').addEventListener('input', () => clearResults('import-result'));
+for (const id of ['m-role', 'm-name', 'm-spec']) $(id).addEventListener('input', () => clearResults('member-result'));
 press($('send-score'), sendScore);
 press($('import'), importIccis);
 press($('m-send'), createMember);
