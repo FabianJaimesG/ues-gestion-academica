@@ -29,7 +29,7 @@ Proyecto de Aplicación (evaluación final) de la materia *Patrones de Desarroll
 | 8 | **Iterator** | Comportamiento | `project-roster.ts` | Recorre los integrantes de un proyecto, con o sin nota. |
 | 9 | **Strategy** | Comportamiento | `closing-policies.ts` | La regla de cierre del proyecto se cambia en caliente, sin redesplegar. |
 
-Una sola petición (`POST /projects/:id/evaluations`) atraviesa **5 de los 9** en cadena: Proxy → Decorator (auditoría + riesgo) → Observer → Singleton → Strategy. Cada capa solo conoce la siguiente (`src/projects.ts`), así que cambiar una no rompe las demás.
+Una sola petición (`POST /projects/:id/evaluations`) atraviesa **5 de los 9** en cadena: Proxy → Decorator (auditoría + riesgo) → Observer → Singleton → Strategy. Cada capa recibe la siguiente por constructor (`src/projects.ts`) y no conoce su implementación, así que cambiar una no rompe las demás; eso sí, varias acceden directamente al Singleton (`Database`) o al Strategy (`closingRule`) para leer o guardar estado, una dependencia que queda fuera de la cadena.
 
 ---
 
@@ -64,6 +64,7 @@ Los datos viven en memoria: se reinician cada vez que arranca el servidor. La sa
 
 - Persistencia **en memoria** (no hay base de datos real todavía).
 - `X-User-Id` identifica al usuario pero no es autenticación real (en producción sería un JWT).
+- `GET /audit`, `GET /evaluation-log` y `GET /alerts` no exigen `X-User-Id`: cualquiera ve las notas, alertas y auditoría de todos los proyectos. Tampoco lo piden `POST /courses/:id/students`, `POST /faculties`, `POST /courses` ni `POST /members` (cualquiera puede registrarse como profesor y, con ese rol, cambiar la política de cierre).
 - La regla de cierre es global para todos los proyectos, no por facultad o por proyecto.
 
 ---
