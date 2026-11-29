@@ -50,7 +50,7 @@ Requiere Node.js 20+ (probado con Node 24).
 
 ```bash
 npm install
-npm test                  # 39 pruebas
+npm test                  # 41 pruebas
 npm run typecheck         # TypeScript estricto
 
 npm run dev               # API en http://localhost:3000 con datos de ejemplo y panel en /app
@@ -98,7 +98,7 @@ en frío, y cualquier visitante puede modificarlos mientras tanto. Es un entorno
 
 ## Pruebas y cobertura
 
-**39 pruebas** (`node:test`, sin librerías externas), todas en verde: Singleton, Factory Method, Builder, Adapter, Decorator, Proxy, Observer, Iterator y Strategy, 2 pruebas de flujo HTTP completo y 2 del reinicio del modo demo.
+**41 pruebas** (`node:test`, sin librerías externas), todas en verde: Singleton, Factory Method, Builder, Adapter, Decorator, Proxy, Observer, Iterator y Strategy, 2 pruebas de flujo HTTP completo y 4 del modo demo (reinicio y estado por navegador).
 
 | Líneas | Ramas | Funciones |
 |---:|---:|---:|
